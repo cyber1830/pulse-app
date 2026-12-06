@@ -16,77 +16,82 @@ export type CallRow = {
   ended_reason: string | null;
 };
 
-export function getCall(db: DatabaseSync, id: number): CallRow | undefined {
-  return db.prepare("SELECT * FROM calls WHERE id = ?").get(id) as
+export function getCall(db: DatabaseSync, callId: number): CallRow | undefined {
+  return db.prepare("SELECT * FROM calls WHERE id = ?").get(callId) as
     | CallRow
     | undefined;
 }
 
-function endCall(db: DatabaseSync, c: CallRow, at: number, reason: string) {
+function endCall(db: DatabaseSync, call: CallRow, at: number, reason: string) {
   db.prepare(
     "UPDATE calls SET status='ended', ended_at=?, ended_reason=? WHERE id=? AND status='active'",
-  ).run(at, reason, c.id);
+  ).run(at, reason, call.id);
 }
 
-export function settle(db: DatabaseSync, callId: number, t: number): CallRow {
-  let c = getCall(db, callId)!;
-  if (c.status !== "active") return c;
+export function settleCall(
+  db: DatabaseSync,
+  callId: number,
+  timestamp: number,
+): CallRow {
+  let call = getCall(db, callId)!;
+  if (call.status !== "active") return call;
 
-  const staleAt = c.last_heartbeat_at + STALE_MS;
-  const te = Math.min(t, staleAt);
+  const staleAt = call.last_heartbeat_at + STALE_MS;
+  const effectiveTime = Math.min(timestamp, staleAt);
 
-  const minutesStarted = Math.floor((te - c.started_at) / MINUTE_MS) + 1;
-  while (c.billed_minutes < minutesStarted) {
+  const minutesStarted =
+    Math.floor((effectiveTime - call.started_at) / MINUTE_MS) + 1;
+  while (call.billed_minutes < minutesStarted) {
     const row = db
       .prepare("SELECT balance FROM users WHERE id=?")
-      .get(c.caller_id) as { balance: number };
+      .get(call.caller_id) as { balance: number };
     if (row.balance < PRICE_PER_MINUTE) {
       endCall(
         db,
-        c,
-        c.started_at + c.billed_minutes * MINUTE_MS,
+        call,
+        call.started_at + call.billed_minutes * MINUTE_MS,
         "insufficient_balance",
       );
       return getCall(db, callId)!;
     }
-    const minute = c.billed_minutes;
+    const minute = call.billed_minutes;
     db.prepare("UPDATE users SET balance = balance - ? WHERE id=?").run(
       PRICE_PER_MINUTE,
-      c.caller_id,
+      call.caller_id,
     );
     db.prepare(
       "INSERT INTO txns (user_id, amount, kind, call_id, minute_index, created_at) VALUES (?,?,?,?,?,?)",
     ).run(
-      c.caller_id,
+      call.caller_id,
       -PRICE_PER_MINUTE,
       "call_debit",
-      c.id,
+      call.id,
       minute,
-      c.started_at + minute * MINUTE_MS,
+      call.started_at + minute * MINUTE_MS,
     );
     db.prepare("UPDATE calls SET billed_minutes = ? WHERE id=?").run(
       minute + 1,
-      c.id,
+      call.id,
     );
-    c = getCall(db, callId)!;
+    call = getCall(db, callId)!;
   }
 
-  if (te < t) endCall(db, c, te, "timeout");
+  if (effectiveTime < timestamp) endCall(db, call, effectiveTime, "timeout");
   return getCall(db, callId)!;
 }
 
-export function sweep(db: DatabaseSync, t: number) {
+export function sweepCalls(db: DatabaseSync, timestamp: number) {
   const ids = db
     .prepare("SELECT id FROM calls WHERE status='active'")
     .all() as { id: number }[];
   for (const { id } of ids) {
     db.exec("BEGIN IMMEDIATE");
     try {
-      settle(db, id, t);
+      settleCall(db, id, timestamp);
       db.exec("COMMIT");
-    } catch (e) {
+    } catch (error) {
       db.exec("ROLLBACK");
-      throw e;
+      throw error;
     }
   }
 }

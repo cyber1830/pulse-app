@@ -56,14 +56,14 @@ export function openDb(path: string): DatabaseSync {
   return db;
 }
 
-export function tx<T>(db: DatabaseSync, fn: () => T): T {
+export function inTransaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   try {
-    const out = fn();
+    const out = work();
     db.exec("COMMIT");
     return out;
-  } catch (e) {
+  } catch (error) {
     db.exec("ROLLBACK");
-    throw e;
+    throw error;
   }
 }

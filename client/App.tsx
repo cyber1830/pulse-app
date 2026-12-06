@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   SafeAreaView,
   StyleSheet,
@@ -14,10 +13,16 @@ const HEARTBEAT_MS = 15_000;
 const POLL_MS = 1_000;
 const LISTENER_ID = 1;
 
-const fmt = (s: number) =>
-  `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-const errText = (e: unknown) =>
-  e instanceof ApiError ? e.message.replace(/_/g, " ") : "network error";
+function formatTime(seconds: number) {
+  const mins = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const secs = String(seconds % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+function readableError(error: unknown) {
+  if (error instanceof ApiError) return error.message.replace(/_/g, " ");
+  return "network error";
+}
 
 function Button({
   title,
@@ -52,14 +57,14 @@ function Login({ onDone }: { onDone: (balance: number) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const run = async (fn: () => Promise<void>) => {
+  const run = async (work: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
     setErr("");
     try {
-      await fn();
+      await work();
     } catch (e) {
-      setErr(errText(e));
+      setErr(readableError(e));
     } finally {
       setBusy(false);
     }
@@ -123,21 +128,21 @@ function Home({
 }: {
   balance: number;
   setBalance: (b: number) => void;
-  onCall: (c: Call) => void;
+  onCall: (call: Call) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [err, setErr] = useState("");
 
-  const guarded = async (fn: () => Promise<void>) => {
+  const guarded = async (work: () => Promise<void>) => {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     setErr("");
     try {
-      await fn();
+      await work();
     } catch (e) {
-      setErr(errText(e));
+      setErr(readableError(e));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -183,8 +188,8 @@ function InCall({
   const endLock = useRef(false);
   const done = call.status === "ended";
 
-  const apply = useCallback((c: Call) => {
-    setCall(c);
+  const apply = useCallback((call: Call) => {
+    setCall(call);
     setNetErr(false);
   }, []);
 
@@ -233,7 +238,7 @@ function InCall({
         <Text style={s.h1}>Call ended</Text>
         <Text style={s.label}>{why}</Text>
         <Text style={s.h2}>
-          Duration {fmt(call.elapsed_seconds)} · Charged ₹{call.charged}
+          Duration {formatTime(call.elapsed_seconds)} · Charged ₹{call.charged}
         </Text>
         <Text style={s.h2}>Balance ₹{call.balance}</Text>
         <Button title="Done" onPress={() => onFinished(call.balance)} />
@@ -245,9 +250,9 @@ function InCall({
     <View style={s.card}>
       <Text style={s.label}>On call with</Text>
       <Text style={s.h1}>{call.listener.name}</Text>
-      <Text style={s.big}>{fmt(call.elapsed_seconds)}</Text>
+      <Text style={s.big}>{formatTime(call.elapsed_seconds)}</Text>
       <Text style={s.h2}>
-        Balance ₹{call.balance} · ~{fmt(call.remaining_seconds)} left
+        Balance ₹{call.balance} · ~{formatTime(call.remaining_seconds)} left
       </Text>
       {netErr && (
         <Text style={s.err}>

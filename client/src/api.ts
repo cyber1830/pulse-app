@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 
-const BASE =
+const baseUrl =
   process.env.EXPO_PUBLIC_API_URL ??
   (Platform.OS === "android"
     ? "http://10.0.2.2:3000"
@@ -26,21 +26,21 @@ export class ApiError extends Error {
   }
 }
 
-let token: string | null = null;
-export const setToken = (t: string | null) => {
-  token = t;
+let sessionToken: string | null = null;
+export const setToken = (token: string | null) => {
+  sessionToken = token;
 };
 
-async function req<T>(
+async function request<T>(
   method: string,
   path: string,
   body?: unknown,
 ): Promise<T> {
-  const res = await fetch(BASE + path, {
+  const res = await fetch(baseUrl + path, {
     method,
     headers: {
       "content-type": "application/json",
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(sessionToken ? { authorization: `Bearer ${sessionToken}` } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -52,18 +52,18 @@ async function req<T>(
 
 export const api = {
   requestOtp: (phone: string) =>
-    req<{ dev_code?: string }>("POST", "/auth/otp/request", { phone }),
+    request<{ dev_code?: string }>("POST", "/auth/otp/request", { phone }),
   verifyOtp: (phone: string, code: string) =>
-    req<{ token: string; balance: number }>("POST", "/auth/otp/verify", {
+    request<{ token: string; balance: number }>("POST", "/auth/otp/verify", {
       phone,
       code,
     }),
-  wallet: () => req<{ balance: number }>("GET", "/wallet"),
+  wallet: () => request<{ balance: number }>("GET", "/wallet"),
   topUp: (amount: number) =>
-    req<{ balance: number }>("POST", "/wallet/topups", { amount }),
-  startCall: (listener_id: number) =>
-    req<Call>("POST", "/calls", { listener_id }),
-  getCall: (id: number) => req<Call>("GET", `/calls/${id}`),
-  heartbeat: (id: number) => req<Call>("POST", `/calls/${id}/heartbeat`),
-  endCall: (id: number) => req<Call>("POST", `/calls/${id}/end`),
+    request<{ balance: number }>("POST", "/wallet/topups", { amount }),
+  startCall: (listenerId: number) =>
+    request<Call>("POST", "/calls", { listener_id: listenerId }),
+  getCall: (id: number) => request<Call>("GET", `/calls/${id}`),
+  heartbeat: (id: number) => request<Call>("POST", `/calls/${id}/heartbeat`),
+  endCall: (id: number) => request<Call>("POST", `/calls/${id}/end`),
 };

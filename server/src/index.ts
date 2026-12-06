@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { openDb } from "./db.ts";
 import { createApp } from "./app.ts";
-import { sweep } from "./billing.ts";
+import { sweepCalls } from "./billing.ts";
 
 const db = openDb(process.env.DB_PATH ?? "pulse.db");
 const handle = createApp(db);
@@ -39,8 +39,8 @@ createServer(async (req, res) => {
 
 setInterval(() => {
   try {
-    sweep(db, Date.now());
-  } catch (e) {
-    console.error("sweep failed", e);
+    sweepCalls(db, Date.now());
+  } catch (error) {
+    console.error("Call sweep failed:", e);
   }
 }, 5_000);

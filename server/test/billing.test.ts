@@ -32,7 +32,7 @@ function setup() {
 }
 
 async function tick(
-  s: ReturnType<typeof setup>,
+  fixture: ReturnType<typeof setup>,
   token: string,
   callId: number,
   sec: number,
@@ -40,19 +40,27 @@ async function tick(
   let last: any;
   while (sec > 0) {
     const step = Math.min(15, sec);
-    s.advance(step);
+    fixture.advance(step);
     sec -= step;
     last = (
-      (await s.api("POST", `/calls/${callId}/heartbeat`, {}, token)) as any
+      (await fixture.api("POST", `/calls/${callId}/heartbeat`, {}, token)) as any
     ).body;
   }
   return last;
 }
 
-async function startCall(s: ReturnType<typeof setup>, token: string) {
-  const r: any = await s.api("POST", "/calls", { listener_id: 1 }, token);
-  assert.ok(r.status === 201 || r.status === 200, JSON.stringify(r.body));
-  return r.body;
+async function startCall(fixture: ReturnType<typeof setup>, token: string) {
+  const response: any = await fixture.api(
+    "POST",
+    "/calls",
+    { listener_id: 1 },
+    token,
+  );
+  assert.ok(
+    response.status === 201 || response.status === 200,
+    JSON.stringify(response.body),
+  );
+  return response.body;
 }
 
 test("double heartbeat in the same minute charges only once", async () => {
