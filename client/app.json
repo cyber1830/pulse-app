@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "Pulse",
+    "slug": "pulse-client",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light"
+  }
+}
